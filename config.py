@@ -12,6 +12,8 @@ WORKFLOW_FLUX1_SCHNELL = "workflows/flux1_schnell_generate_image.json"
 
 WORKFLOW_FLUX2_KLEIN = "workflows/flux2_klein_generate_image.json"
 
+WORKFLOW_SD35 = "workflows/sd35_large_generate_image.json"
+
 TEMP_DIR = "temp"
 
 INPUT_DIR = "input"
@@ -45,6 +47,10 @@ OUTPUT_PREPROCESSED_DIR_FLUX1 = OUTPUT_PREPROCESSED_DIR + r"\flux1"
 OUTPUT_PREPROCESSED_DIR_FLUX1_SCHNELL = OUTPUT_PREPROCESSED_DIR + r"\flux1_schnell"
 
 OUTPUT_PREPROCESSED_DIR_FLUX2_KLEIN = OUTPUT_PREPROCESSED_DIR + r"\flux2_klein"
+
+OUTPUT_DIR_SD35 = OUTPUT_DIR + r"\sd35"
+
+OUTPUT_PREPROCESSED_DIR_SD35 = OUTPUT_PREPROCESSED_DIR + r"\sd35"
 
 LOG_DIR = "logs"
 
