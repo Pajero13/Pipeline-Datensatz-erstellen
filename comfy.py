@@ -347,9 +347,15 @@ def batches_erfassen(basis_ordner, muster: list) -> dict:
     return {"basis_ordner": str(basis_ordner), "batches": eintraege}
 
 
-def workflow_ausfuehren(script_name: str):
+def workflow_ausfuehren(script_name: str, argumente: list = None):
+    """
+    Startet ein Python-Skript als separaten Prozess. Optional können
+    Argumente mitgegeben werden (z. B. --size/-input/-output für
+    preprocess_dataset.py).
+    """
     print(f"\n>>> Starte {script_name} ...\n")
-    ergebnis = subprocess.run([sys.executable, script_name])
+    kommando = [sys.executable, script_name] + list(argumente or [])
+    ergebnis = subprocess.run(kommando)
     if ergebnis.returncode != 0:
         raise RuntimeError(
             f"{script_name} wurde mit Fehlercode {ergebnis.returncode} beendet."

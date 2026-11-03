@@ -1,12 +1,13 @@
 # ordner_leeren.py
 #
-# Leert die vier Arbeitsordner der Pipeline (löscht deren gesamten
+# Leert die fünf Arbeitsordner der Pipeline (löscht deren gesamten
 # Inhalt inkl. Unterordnern/Batches), die Ordner selbst bleiben
 # bestehen:
 #   - input
-#   - preprocessed
+#   - input_preprocessed
 #   - prompts
 #   - output
+#   - output_preprocessed
 #
 # Fragt vor dem Löschen zur Sicherheit nach Bestätigung. Mit dem
 # Flag --yes (oder -y) wird ohne Rückfrage sofort gelöscht, z.B.
@@ -22,13 +23,15 @@ from config import (
     PREPROCESSED_DIR,
     PROMPTS_DIR,
     OUTPUT_DIR,
+    OUTPUT_PREPROCESSED_DIR,
 )
 
 ORDNER = {
     "input": Path(INPUT_DIR),
-    "preprocessed": Path(PREPROCESSED_DIR),
+    "input_preprocessed": Path(PREPROCESSED_DIR),
     "prompts": Path(PROMPTS_DIR),
     "output": Path(OUTPUT_DIR),
+    "output_preprocessed": Path(OUTPUT_PREPROCESSED_DIR),
 }
 
 

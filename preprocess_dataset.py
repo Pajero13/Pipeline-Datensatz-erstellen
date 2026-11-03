@@ -14,6 +14,11 @@
 # bleibt dabei möglichst erhalten, kein hartes Herausschneiden eines
 # kleinen Ausschnitts aus hochauflösenden Quellen.
 #
+# Batch-Unterordner werden unterstützt (wie in den anderen Skripten
+# via get_batches): Unterordner des Eingabeordners werden als Batches
+# behandelt und die Ordnerstruktur in den Zielordner gespiegelt
+# (e.g. input/b1/IMG_x.jpg -> input_preprocessed/b1/IMG_x.png).
+#
 # Wichtig:
 #   - Es wird immer nur GENAU EIN q96-Pass pro Bild gemacht und beide
 #     Klassen (real + KI) durchlaufen exakt denselben Pass. Die
@@ -29,10 +34,10 @@
 #     --overwrite.
 #
 # Beispiele:
-#   # Real-Bilder (natives Unsplash-Set):
+#   # 1. Pass: Reals vorverarbeiten (vor der Caption-Generierung)
 #   python preprocess_dataset.py --input input --output input_preprocessed --size 384
 #
-#   # KI-Bilder je Generator (nach dem Generierungs-Lauf):
+#   # 2. Pass: generierte KI-Bilder (1024x1024) nachverarbeiten
 #   python preprocess_dataset.py --input output/flux1 --output output_preprocessed/flux1 --size 384
 #
 #   # 512-Variante für die Auflösungs-Ablation (aus denselben nativen):
@@ -60,7 +65,7 @@ def parse_args():
     parser.add_argument(
         "--input",
         required=True,
-        help="Ordner mit nativen Quellbildern (Source of Truth).",
+        help="Ordner mit nativen Quellbildern (Source of Truth), inkl. Batch-Unterordner.",
     )
 
     parser.add_argument(
@@ -72,8 +77,9 @@ def parse_args():
     parser.add_argument(
         "--size",
         type=int,
-        default=384,
-        help="Kantenlänge nach Resize+CenterCrop (Standard: 384; 512 für die Ablation).",
+        required=True,
+        help="Kantenlänge nach Resize+CenterCrop (Pflichtargument - Reals und KI-Bilder "
+        "müssen beide mit derselben Größe abgeleitet werden).",
     )
 
     parser.add_argument(
@@ -154,17 +160,23 @@ if __name__ == "__main__":
 
     args = parse_args()
 
-    print("=== Kompressionspass (Resize + CenterCrop + JPEG q96 + PNG) ===\n")
+    print("== preprocess_dataset.py ==\n")
 
     start_zeit = time.perf_counter()
 
     quellen_ordner = Path(args.input)
     ziel_ordner = Path(args.output)
 
+    # Batch-Unterordner mitlesen: rglob findet auch Dateien in
+    # Unterordnern; die relative Ordnerstruktur wird in den
+    # Zielordner gespiegelt.
     dateien = []
     for muster in BILD_MUSTER:
-        dateien.extend(quellen_ordner.glob(muster))
-    dateien = sorted(set(dateien))
+        dateien.extend(quellen_ordner.rglob(muster))
+    dateien = sorted(
+        set(dateien),
+        key=lambda d: d.relative_to(quellen_ordner).as_posix().lower(),
+    )
 
     if not dateien:
         raise SystemExit(f"Keine Bilder gefunden in: {quellen_ordner}")
@@ -177,28 +189,30 @@ if __name__ == "__main__":
 
     for i, datei in enumerate(dateien):
 
-        ziel_datei = ziel_ordner / f"{datei.stem}.png"
+        relation = datei.relative_to(quellen_ordner)
+        ziel_datei = ziel_ordner / relation.parent / f"{datei.stem}.png"
+        bezeichnung = relation.as_posix()
 
         if ziel_datei.exists() and not args.overwrite:
-            print(f"Verarbeite: {datei.name} ({i + 1} von {n}) - übersprungen, existiert bereits")
+            print(f"Verarbeite: {bezeichnung} ({i + 1} von {n}) - übersprungen, existiert bereits")
             uebersprungen += 1
             continue
 
-        print(f"Verarbeite: {datei.name} ({i + 1} von {n})")
+        print(f"Verarbeite: {bezeichnung} ({i + 1} von {n})")
 
         try:
             bild_verarbeiten(datei, ziel_datei, args.size, args.quality)
             verarbeitet += 1
         except Exception as fehler:
             fehlgeschlagen += 1
-            print(f"FEHLER bei {datei.name}: {fehler}")
+            print(f"FEHLER bei {bezeichnung}: {fehler}")
 
     end_zeit = time.perf_counter()
 
     print()
     print(f"Dauer: {format_dauer(end_zeit - start_zeit)}")
 
-    print("\n=== Kompressionspass abgeschlossen ===")
+    print("\n== preprocess_dataset.py == abgeschlossen")
     print(f"Verarbeitet:    {verarbeitet}")
     print(f"Übersprungen:   {uebersprungen} (Zieldatei existierte bereits)")
     print(f"Fehlgeschlagen: {fehlgeschlagen}")

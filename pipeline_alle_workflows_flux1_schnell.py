@@ -4,7 +4,16 @@
 # nutzt das flux1-schnell-Modell (workflow_bild_generieren_flux1_schnell.py,
 # Ergebnisse unter OUTPUT_DIR_FLUX1_SCHNELL).
 #
-# Beispiel: python pipeline_alle_workflows_flux1_schnell.py --name testlauf_schnell_1
+# Pipeline-Schritte:
+#   1. preprocess_dataset.py  (Reals vorverarbeiten)
+#   2. workflow_prompt_generieren.py  (Caption via Qwen3-VL)
+#   3. workflow_bild_generieren_flux1_schnell.py  (Diffusion, 1024x1024)
+#   4. preprocess_dataset.py  (KI-Bilder nachverarbeiten)
+#
+# Die Zielgröße (--size) muss mitgegeben werden und gilt für beide
+# Preprocessing-Pässe. Ohne --size bricht das Skript mit Fehlermeldung ab.
+#
+# Beispiel: python pipeline_alle_workflows_flux1_schnell.py --size 384 --name testlauf_schnell_1
 
 import argparse
 import time
@@ -20,18 +29,14 @@ from comfy import (
     erstbild_dauer_laden,
 )
 from config import (
-    WORKFLOW_BILD_SKALIEREN,
     WORKFLOW_QWEN,
     WORKFLOW_FLUX1_SCHNELL,
     INPUT_DIR,
     PREPROCESSED_DIR,
     PROMPTS_DIR,
+    OUTPUT_DIR_FLUX1_SCHNELL,
+    OUTPUT_PREPROCESSED_DIR_FLUX1_SCHNELL,
 )
-
-NODES_SKALIEREN = {
-    "resize_mod": ("2", "resize_mode"),
-    "output_mode": ("2", "output_mode"),
-}
 
 NODES_QWEN = {
     "modellname": ("14", "model_name"),
@@ -46,7 +51,7 @@ NODES_FLUX1_SCHNELL = {
     "sampler_name": ("16", "sampler_name"),
 }
 
-BILD_MUSTER = ["*.jpg", "*.jpeg"]
+BILD_MUSTER = ["*.jpg", "*.jpeg", "*.png"]
 PNG_MUSTER = ["*.png"]
 TXT_MUSTER = ["*.txt"]
 
@@ -54,6 +59,13 @@ TXT_MUSTER = ["*.txt"]
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Führt die komplette Bild-Pipeline mit flux1-schnell aus."
+    )
+    parser.add_argument(
+        "--size",
+        type=int,
+        required=True,
+        help="Kantenlänge für beide Preprocessing-Pässe (z. B. 384; "
+        "Pflichtargument - Reals und KI-Bilder brauchen dieselbe Auflösung).",
     )
     parser.add_argument(
         "--name",
@@ -72,22 +84,37 @@ if __name__ == "__main__":
 
     protokoll = {
         "modell": "flux1-schnell",
+        "groesse": args.size,
         "start": datetime.now().isoformat(timespec="seconds"),
         "ende": None,
         "gesamtdauer": None,
         "workflows": [],
     }
 
-    # --- 1. Bild skalieren ---
-    workflow = load_workflow(WORKFLOW_BILD_SKALIEREN)
+    # --- 1. Reals vorverarbeiten (preprocess_dataset.py) ---
     eintrag = {
-        "workflow": "Bild skalieren",
-        "einstellungen": einstellungen_auslesen(workflow, NODES_SKALIEREN),
+        "workflow": "Reals vorverarbeiten (preprocess_dataset.py)",
+        "einstellungen": {
+            "skript": "preprocess_dataset.py",
+            "input": INPUT_DIR,
+            "output": PREPROCESSED_DIR,
+            "size": args.size,
+            "quality": 96,
+            "subsampling": 0,
+            "format": "PNG",
+        },
         "batches": batches_erfassen(INPUT_DIR, BILD_MUSTER),
     }
 
     schritt_start = time.perf_counter()
-    workflow_ausfuehren("workflow_bild_skalieren.py")
+    workflow_ausfuehren(
+        "preprocess_dataset.py",
+        argumente=[
+            "--input", INPUT_DIR,
+            "--output", PREPROCESSED_DIR,
+            "--size", str(args.size),
+        ],
+    )
     eintrag["dauer"] = format_dauer(time.perf_counter() - schritt_start)
 
     protokoll["workflows"].append(eintrag)
@@ -121,8 +148,38 @@ if __name__ == "__main__":
 
     protokoll["workflows"].append(eintrag)
 
+    # --- 4. KI-Bilder nachverarbeiten (preprocess_dataset.py) ---
+    eintrag = {
+        "workflow": "KI-Bilder nachverarbeiten (preprocess_dataset.py)",
+        "einstellungen": {
+            "skript": "preprocess_dataset.py",
+            "input": OUTPUT_DIR_FLUX1_SCHNELL,
+            "output": OUTPUT_PREPROCESSED_DIR_FLUX1_SCHNELL,
+            "size": args.size,
+            "quality": 96,
+            "subsampling": 0,
+            "format": "PNG",
+        },
+        "batches": batches_erfassen(OUTPUT_DIR_FLUX1_SCHNELL, PNG_MUSTER),
+    }
+
+    schritt_start = time.perf_counter()
+    workflow_ausfuehren(
+        "preprocess_dataset.py",
+        argumente=[
+            "--input", OUTPUT_DIR_FLUX1_SCHNELL,
+            "--output", OUTPUT_PREPROCESSED_DIR_FLUX1_SCHNELL,
+            "--size", str(args.size),
+        ],
+    )
+    eintrag["dauer"] = format_dauer(time.perf_counter() - schritt_start)
+
+    protokoll["workflows"].append(eintrag)
+
     protokoll["ende"] = datetime.now().isoformat(timespec="seconds")
     protokoll["gesamtdauer"] = format_dauer(time.perf_counter() - pipeline_start)
+
+    print(f"\nGesamtdauer: {protokoll['gesamtdauer']}")
 
     pfad = protokoll_speichern(protokoll, args.name, modell_praefix="einstellungen_flux1_schnell")
     print(f"\nProtokoll gespeichert unter: {pfad}")

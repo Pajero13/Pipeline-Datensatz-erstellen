@@ -17,6 +17,7 @@ logs/
 # Datensätze
 input/
 input_preprocessed/
+output_preprocessed/
 prompts/
 generated/
 temp/
