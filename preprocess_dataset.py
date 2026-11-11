@@ -45,6 +45,7 @@
 
 import argparse
 import io
+import json
 import time
 from pathlib import Path
 
@@ -54,6 +55,15 @@ from comfy import format_dauer
 
 
 BILD_MUSTER = ["*.jpg", "*.jpeg", "*.png", "*.JPG", "*.JPEG", "*.PNG"]
+
+# Datei, in der alle übersprungenen (zu kleinen) Bild-IDs gesammelt
+# werden - der Split-Bau muss diese Ausschlüsse berücksichtigen,
+# damit sie nicht in train/val/test landen.
+ZU_KLEIN_DATEINAME = "_zu_klein_uebersprungen.json"
+
+
+class ZuKleinFehler(ValueError):
+    """Bild ist kleiner als die Zielgröße (wird übersprungen, nicht komprimiert)."""
 
 
 def parse_args():
@@ -133,7 +143,7 @@ def bild_verarbeiten(
             bild = bild.convert("RGB")
 
         if min(bild.size) < groesse:
-            raise ValueError(
+            raise ZuKleinFehler(
                 f"Zu klein ({bild.size[0]}x{bild.size[1]}) "
                 f"für Resize+CenterCrop({groesse}): {quellen_datei.name}"
             )
@@ -185,6 +195,7 @@ if __name__ == "__main__":
 
     verarbeitet = 0
     uebersprungen = 0
+    uebersprungen_zu_klein = 0
     fehlgeschlagen = 0
 
     for i, datei in enumerate(dateien):
@@ -203,6 +214,28 @@ if __name__ == "__main__":
         try:
             bild_verarbeiten(datei, ziel_datei, args.size, args.quality)
             verarbeitet += 1
+        except ZuKleinFehler as fehler:
+
+            uebersprungen_zu_klein += 1
+            print(f"UEBERSPRUNGEN {fehler}")
+
+            # ID (Stem) + Grösse in die Ausschlussliste aufnehmen
+            # (zusammengeführt mit bestehenden Einträgen, damit
+            # fortgesetzte Läufe die Liste nicht verlieren).
+            zu_klein_datei = ziel_ordner / ZU_KLEIN_DATEINAME
+            eintraege = {}
+            if zu_klein_datei.exists():
+                eintraege = json.loads(
+                    zu_klein_datei.read_text(encoding="utf-8")
+                )
+            with Image.open(datei) as bild:
+                eintraege[datei.stem] = f"{bild.size[0]}x{bild.size[1]}"
+            ziel_datei.parent.mkdir(parents=True, exist_ok=True)
+            zu_klein_datei.write_text(
+                json.dumps(eintraege, indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
+
         except Exception as fehler:
             fehlgeschlagen += 1
             print(f"FEHLER bei {bezeichnung}: {fehler}")
@@ -215,5 +248,6 @@ if __name__ == "__main__":
     print("\n== preprocess_dataset.py == abgeschlossen")
     print(f"Verarbeitet:    {verarbeitet}")
     print(f"Übersprungen:   {uebersprungen} (Zieldatei existierte bereits)")
+    print(f"Zu klein:       {uebersprungen_zu_klein} (siehe {ZU_KLEIN_DATEINAME} im Zielordner)")
     print(f"Fehlgeschlagen: {fehlgeschlagen}")
     print(f"Zielordner:     {ziel_ordner}")
