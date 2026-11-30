@@ -1,8 +1,8 @@
 {
   "2": {
     "inputs": {
-      "custom_width": 256,
-      "custom_height": 256,
+      "custom_width": 384,
+      "custom_height": 384,
       "megapixels": 0,
       "scale_by": 1,
       "resize_mode": "longest_side",
